@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   MapContainer,
   TileLayer,
@@ -9,151 +9,143 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-
-import markerIcon from "leaflet/dist/images/marker-icon.png";
-import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
-import markerShadow from "leaflet/dist/images/marker-shadow.png";
-
-const deliveryIcon = L.icon({
-  iconUrl: markerIcon,
-  iconRetinaUrl: markerIcon2x,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
-
-const ANIMATION_DURATION = 3000;
-
-function MovingAgent({ location }) {
-  const map = useMap();
-
-  const [position, setPosition] = useState([
-    location.latitude,
-    location.longitude,
-  ]);
-
-  const positionRef = useRef([location.latitude, location.longitude]);
-
-  const animationRef = useRef(null);
-
-  useEffect(() => {
-    const destination = [location.latitude, location.longitude];
-
-    const start = [...positionRef.current];
-
-    if (animationRef.current !== null) {
-      cancelAnimationFrame(animationRef.current);
-      animationRef.current = null;
-    }
-
-    const distance = map.distance(start, destination);
-
-    // Avoid animating GPS noise or unrealistic jumps.
-    if (distance < 2 || distance > 1000) {
-      positionRef.current = destination;
-      setPosition(destination);
-      map.panTo(destination, { animate: false });
-      return;
-    }
-
-    const startedAt = performance.now();
-
-    function animate(now) {
-      const progress = Math.min((now - startedAt) / ANIMATION_DURATION, 1);
-
-      // Smooth acceleration and deceleration.
-      const eased =
-        progress < 0.5
-          ? 4 * progress * progress * progress
-          : 1 - Math.pow(-2 * progress + 2, 3) / 2;
-
-      const nextPosition = [
-        start[0] + (destination[0] - start[0]) * eased,
-        start[1] + (destination[1] - start[1]) * eased,
-      ];
-
-      positionRef.current = nextPosition;
-      setPosition(nextPosition);
-
-      if (progress < 1) {
-        animationRef.current = requestAnimationFrame(animate);
-      } else {
-        animationRef.current = null;
-      }
-    }
-
-    animationRef.current = requestAnimationFrame(animate);
-
-    // Gently follow the latest reported location.
-    map.panTo(destination, {
-      animate: true,
-      duration: 1,
-    });
-
-    return () => {
-      if (animationRef.current !== null) {
-        cancelAnimationFrame(animationRef.current);
-        animationRef.current = null;
-      }
-    };
-  }, [location.latitude, location.longitude, map]);
-
+export function validLocation(p) {
   return (
-    <>
-      <Marker position={position} icon={deliveryIcon}>
-        <Popup>
-          🚚 Delivery Agent
-          <br />
-          Latest reported GPS position
-        </Popup>
-      </Marker>
-
-      {typeof location.accuracy === "number" && (
-        <Circle
-          center={position}
-          radius={location.accuracy}
-          pathOptions={{
-            color: "#194C35",
-            fillColor: "#194C35",
-            fillOpacity: 0.1,
-          }}
-        />
-      )}
-    </>
+    Number.isFinite(p?.latitude) &&
+    Number.isFinite(p?.longitude) &&
+    Math.abs(p.latitude) <= 90 &&
+    Math.abs(p.longitude) <= 180
   );
 }
-
-export default function DeliveryTrackingMap({ location }) {
-  if (
-    typeof location?.latitude !== "number" ||
-    typeof location?.longitude !== "number"
-  ) {
-    return (
-      <p className="text-sm text-gray-600">
-        Delivery location is not available yet.
-      </p>
+export function useOwnLocation(enabled) {
+  const [point, setPoint] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setPoint(null);
+    setError("");
+    if (!enabled) return;
+    if (!navigator.geolocation) {
+      setError("GPS unavailable");
+      return;
+    }
+    let alive = true;
+    const id = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        if (alive) {
+          setPoint({
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracy: coords.accuracy,
+            updatedAt: new Date().toISOString(),
+          });
+          setError("");
+        }
+      },
+      () => {
+        if (alive) {
+          setPoint(null);
+          setError("Allow GPS access to see your own location.");
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
     );
-  }
-
-  const position = [location.latitude, location.longitude];
-
+    return () => {
+      alive = false;
+      navigator.geolocation.clearWatch(id);
+    };
+  }, [enabled]);
+  return { point: enabled ? point : null, error };
+}
+const icon = (color, letter) =>
+  L.divIcon({
+    className: "",
+    html: `<span style="display:grid;place-items:center;width:30px;height:30px;border:3px solid white;border-radius:50%;background:${color};color:white;font-weight:bold;box-shadow:0 2px 6px #0005">${letter}</span>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+const blue = icon("#2563eb", "A"),
+  green = icon("#27834d", "B");
+function Fit({ a, b }) {
+  const map = useMap();
+  useEffect(() => {
+    const points = [a, b]
+      .filter(validLocation)
+      .map((p) => [p.latitude, p.longitude]);
+    if (points.length) {
+      map.invalidateSize();
+      map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 16 });
+    }
+  }, [map, a?.latitude, a?.longitude, b?.latitude, b?.longitude]);
+  return null;
+}
+export default function DeliveryTrackingMap({
+  location,
+  buyerLocation,
+  buyerLabel = "Buyer location",
+  agentLabel = "Delivery agent",
+}) {
+  const a = validLocation(location) ? location : null,
+    b = validLocation(buyerLocation) ? buyerLocation : null;
+  if (!a && !b)
+    return <p className="text-sm text-[#718073]">Waiting for GPS locations.</p>;
+  const center = a || b;
   return (
-    <div className="overflow-hidden rounded-xl border border-[#DCE5D7]">
-      <MapContainer
-        center={position}
-        zoom={16}
-        scrollWheelZoom={false}
-        style={{ height: "380px", width: "100%" }}
-      >
-        <TileLayer
-          attribution="&copy; OpenStreetMap contributors"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-
-        <MovingAgent location={location} />
-      </MapContainer>
+    <div className="space-y-3">
+      <div className="overflow-hidden rounded-xl border border-[#DCE5D7] relative z-0">
+        <MapContainer
+          center={[center.latitude, center.longitude]}
+          zoom={16}
+          scrollWheelZoom={false}
+          style={{ height: "clamp(260px, 45vh, 380px)", width: "100%" }}
+        >
+          <TileLayer
+            attribution="&copy; OpenStreetMap contributors"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <Fit a={a} b={b} />
+          {[
+            [a, blue, agentLabel, "#2563eb"],
+            [b, green, buyerLabel, "#27834d"],
+          ].map(
+            ([point, marker, label, color], i) =>
+              point && (
+                <Marker
+                  key={i}
+                  position={[point.latitude, point.longitude]}
+                  icon={marker}
+                >
+                  <Popup>{label}</Popup>
+                </Marker>
+              ),
+          )}
+          {[a, b].map(
+            (point, i) =>
+              point &&
+              Number.isFinite(point.accuracy) &&
+              point.accuracy > 0 && (
+                <Circle
+                  key={i}
+                  center={[point.latitude, point.longitude]}
+                  radius={point.accuracy}
+                  pathOptions={{
+                    color: i ? "#27834d" : "#2563eb",
+                    fillOpacity: 0.08,
+                  }}
+                />
+              ),
+          )}
+        </MapContainer>
+      </div>
+      <div className="flex flex-wrap gap-4 text-xs">
+        <span className="text-blue-700">
+          ● {agentLabel}
+          {!a ? " — unavailable" : ""}
+        </span>
+        <span className="text-green-800">
+          ● {buyerLabel}
+          {!b ? " — unavailable" : ""}
+        </span>
+      </div>
     </div>
   );
 }

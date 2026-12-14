@@ -46,6 +46,10 @@ export default function AuthExperience({ initialMode = "login" }) {
       const data = await loginUser(login.email.trim(), login.password);
       sessionStorage.setItem("token", data.token);
       sessionStorage.setItem("user", JSON.stringify(data.user));
+      if (data.user.mustChangePassword) {
+        navigate("/change-password", { replace: true });
+        return;
+      }
       const destinations = {
         farmer: "/farmer/dashboard",
         buyer: "/buyer/marketplace",

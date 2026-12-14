@@ -15,6 +15,61 @@ function BuyerProductDetails() {
   const [error, setError] = useState("");
   const [quantityRequested, setQuantityRequested] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [gps, setGps] = useState(null);
+  const [coordinates, setCoordinates] = useState({
+    latitude: "",
+    longitude: "",
+  });
+  function editCoordinate(key, value) {
+    const next = { ...coordinates, [key]: value };
+    setCoordinates(next);
+    setGps(null);
+    if (next.latitude.trim() && next.longitude.trim()) {
+      const latitude = Number(next.latitude),
+        longitude = Number(next.longitude);
+      if (
+        Number.isFinite(latitude) &&
+        Number.isFinite(longitude) &&
+        Math.abs(latitude) <= 90 &&
+        Math.abs(longitude) <= 180
+      )
+        setGps({ latitude, longitude });
+    }
+  }
+
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState("");
+  function captureLocation() {
+    setGpsError("");
+    setGps(null);
+    setCoordinates({ latitude: "", longitude: "" });
+    if (!navigator.geolocation) {
+      setGpsError("GPS unavailable. Enter your delivery address instead.");
+      return;
+    }
+    setGpsLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        setCoordinates({
+          latitude: String(coords.latitude),
+          longitude: String(coords.longitude),
+        });
+        setGps({
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracy: coords.accuracy,
+        });
+        setGpsLoading(false);
+      },
+      () => {
+        setGpsError(
+          "Unable to obtain GPS. Enter your delivery address or try again.",
+        );
+        setGpsLoading(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  }
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState("");
@@ -168,7 +223,13 @@ function BuyerProductDetails() {
       return;
     }
 
-    if (!deliveryAddress.trim()) {
+    if (!gps && (coordinates.latitude.trim() || coordinates.longitude.trim())) {
+      setError(
+        "Enter valid latitude and longitude or clear both fields to use an address.",
+      );
+      return;
+    }
+    if (!gps && !deliveryAddress.trim()) {
       setError("Please enter your delivery address.");
       return;
     }
@@ -185,10 +246,13 @@ function BuyerProductDetails() {
         product: product._id,
         quantityRequested: quantity,
         deliveryAddress: deliveryAddress.trim(),
+        ...(gps ? { deliveryLocation: gps } : {}),
         message: message.trim(),
       });
 
-      setSuccess("Purchase request sent successfully!");
+      setSuccess("Order placed! Complete payment within 24 hours.");
+      setGps(null);
+      navigate("/buyer/orders");
       setQuantityRequested("");
       setDeliveryAddress("");
       setMessage("");
@@ -265,7 +329,7 @@ function BuyerProductDetails() {
     <div className="min-h-screen bg-[#FAF9F4] text-[#183B2B]">
       {/* Page introduction */}
       <section className="border-b border-[#E4E9DE] bg-[#F0F2E8]">
-        <div className="mx-auto max-w-7xl px-6 py-10">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-10">
           <Link
             to="/buyer/marketplace"
             className="inline-flex items-center gap-2 text-sm font-semibold text-[#507459] transition hover:text-[#194C35]"
@@ -273,26 +337,26 @@ function BuyerProductDetails() {
             ← Back to Marketplace
           </Link>
 
-          <p className="mt-8 text-xs font-bold uppercase tracking-[0.25em] text-[#77975F]">
+          <p className="hidden sm:block mt-8 text-xs font-bold uppercase tracking-[0.25em] text-[#77975F]">
             Fresh from our farmers
           </p>
 
-          <h1 className="mt-3 font-serif text-4xl font-semibold sm:text-5xl">
+          <h1 className="hidden sm:block mt-3 font-serif text-4xl font-semibold sm:text-5xl">
             {product.name}
           </h1>
 
-          <p className="mt-3 text-[#728073]">
+          <p className="hidden sm:block mt-3 text-[#728073]">
             Home / Marketplace / {product.name}
           </p>
         </div>
       </section>
 
-      <main className="mx-auto max-w-7xl px-6 py-12 lg:py-16">
+      <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-12 lg:py-16">
         {/* Product overview */}
-        <div className="grid gap-9 lg:grid-cols-2 lg:items-start">
+        <div className="grid grid-cols-2 gap-3 sm:gap-9 items-start">
           {/* Product image */}
           <div className="overflow-hidden rounded-[28px] border border-[#E3E9DC] bg-[#E9EEE2] shadow-sm">
-            <div className="relative aspect-[4/4.5] sm:aspect-square">
+            <div className="relative aspect-square">
               {imageUrl && !imageFailed ? (
                 <img
                   src={imageUrl}
@@ -309,12 +373,12 @@ function BuyerProductDetails() {
                 </div>
               )}
 
-              <span className="absolute left-5 top-5 rounded-full bg-white/95 px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#27563A] shadow-sm">
+              <span className="hidden sm:block absolute left-5 top-5 rounded-full bg-white/95 px-5 py-2 text-xs font-bold uppercase tracking-wider text-[#27563A] shadow-sm">
                 Farm fresh
               </span>
             </div>
 
-            <div className="flex items-center justify-center gap-3 border-t border-[#E3E9DC] bg-white px-6 py-5 text-sm text-[#5B755E]">
+            <div className="hidden sm:flex items-center justify-center gap-3 border-t border-[#E3E9DC] bg-white px-6 py-5 text-sm text-[#5B755E]">
               <span>🌱</span>
               <span>Fresh produce from local farmers</span>
             </div>
@@ -326,12 +390,12 @@ function BuyerProductDetails() {
               {category || "Farm Produce"}
             </p>
 
-            <h2 className="mt-4 font-serif text-4xl font-semibold leading-tight sm:text-5xl">
+            <h2 className="mt-2 break-words font-serif text-xl font-semibold leading-tight sm:text-5xl">
               {product.name}
             </h2>
 
             <div className="mt-5 flex flex-wrap items-center gap-4">
-              <p className="text-3xl font-bold text-[#1A6542]">
+              <p className="text-xl sm:text-3xl font-bold text-[#1A6542]">
                 D{formatPrice(product.price)}
                 <span className="ml-2 text-base font-normal text-[#7A877D]">
                   / {product.unit}
@@ -348,8 +412,9 @@ function BuyerProductDetails() {
                 {availableQuantity > 0 ? "In Stock" : "Out of Stock"}
               </span>
             </div>
-
-            <div className="my-8 h-px bg-[#E1E7DB]" />
+          </div>
+          <div className="col-span-2 min-w-0">
+            <div className="my-4 h-px bg-[#E1E7DB]" />
 
             <h3 className="font-serif text-xl font-semibold">
               About this product
@@ -412,41 +477,14 @@ function BuyerProductDetails() {
         {/* Purchase request */}
         <section
           id="request-purchase"
-          className="mt-16 grid overflow-hidden rounded-[28px] border border-[#E3E9DD] bg-white shadow-sm lg:grid-cols-[0.8fr_1.2fr]"
+          className="mt-6 sm:mt-16 grid overflow-hidden rounded-[28px] border border-[#E3E9DD] bg-white shadow-sm max-w-3xl mx-auto"
         >
-          <div className="bg-[#194C35] px-8 py-12 text-white sm:px-12">
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#B6D5A2]">
-              Ready to order?
-            </p>
-
-            <h2 className="mt-5 font-serif text-4xl font-semibold leading-tight">
-              Fresh produce,
-              <span className="block italic text-[#C5DCA9]">
-                one request away.
-              </span>
-            </h2>
-
-            <p className="mt-6 leading-8 text-white/75">
-              Tell the farmer how much you need and where you'd like your
-              produce delivered.
-            </p>
-
-            <div className="mt-10 space-y-5 border-t border-white/20 pt-8 text-sm text-white/85">
-              <p>✓ Send a purchase request</p>
-              <p>✓ Wait for the farmer's acceptance</p>
-              <p>✓ Pay securely through ModemPay</p>
-              <p>✓ Track delivery progress</p>
-            </div>
-          </div>
-
           <div className="p-7 sm:p-10 lg:p-12">
-            <h3 className="font-serif text-3xl font-semibold">
-              Request Purchase
-            </h3>
+            <h3 className="font-serif text-3xl font-semibold">Place Order</h3>
 
             <p className="mt-3 text-sm leading-7 text-[#788579]">
-              Complete the form below to send your request directly to the
-              farmer.
+              Choose your quantity and delivery destination. Pay within 24
+              hours.
             </p>
 
             {error && (
@@ -463,7 +501,7 @@ function BuyerProductDetails() {
                 role="status"
                 className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800"
               >
-                <p className="font-bold">✓ Request submitted!</p>
+                <p className="font-bold">✓ Order placed!</p>
                 <p className="mt-1">{success}</p>
                 <Link
                   to="/buyer/orders"
@@ -502,17 +540,81 @@ function BuyerProductDetails() {
                   htmlFor="purchase-address"
                   className="mb-2 block text-sm font-semibold"
                 >
-                  Delivery Address
+                  {gps
+                    ? "Delivery instructions (optional)"
+                    : "Delivery address"}
                 </label>
 
+                <div className="mb-4 space-y-3 rounded-xl border border-[#DFE7DB] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h4 className="font-semibold text-[#194C35]">
+                      Delivery location
+                    </h4>
+                    <button
+                      type="button"
+                      disabled={gpsLoading || submitting}
+                      onClick={captureLocation}
+                      className="rounded-full border border-[#CBDAC4] bg-[#F2F6EE] px-4 py-2 text-sm font-semibold text-[#194C35]"
+                    >
+                      {gpsLoading
+                        ? "Detecting location..."
+                        : "Use my current location"}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {["longitude", "latitude"].map((key) => (
+                      <label key={key} className="text-sm capitalize">
+                        {key}
+                        <input
+                          type="number"
+                          step="any"
+                          min={key === "latitude" ? -90 : -180}
+                          max={key === "latitude" ? 90 : 180}
+                          value={coordinates[key]}
+                          disabled={gpsLoading || submitting}
+                          onChange={(e) => editCoordinate(key, e.target.value)}
+                          className="mt-2 w-full rounded-xl border border-[#DFE7DB] px-3 py-3"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {gps && (
+                    <p className="text-xs text-green-800">
+                      Coordinates ready. Confirm your delivery destination.
+                      {Number.isFinite(gps.accuracy)
+                        ? ` GPS accuracy about ${Math.round(gps.accuracy)} m.`
+                        : ""}
+                    </p>
+                  )}
+                  {gpsError && (
+                    <p role="alert" className="text-xs text-amber-800">
+                      {gpsError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={gpsLoading || submitting}
+                    onClick={() => {
+                      setGps(null);
+                      setCoordinates({ latitude: "", longitude: "" });
+                    }}
+                    className="text-xs underline text-[#194C35]"
+                  >
+                    Use address instead
+                  </button>
+                </div>
                 <textarea
                   id="purchase-address"
-                  required
+                  required={!gps}
                   maxLength={300}
                   rows={3}
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder="Enter your delivery location"
+                  placeholder={
+                    gps
+                      ? "Nearby landmark or gate"
+                      : "Enter your delivery location"
+                  }
                   className="w-full resize-y rounded-xl border border-[#DFE7DB] bg-[#FAFBF8] px-4 py-4 outline-none transition focus:border-[#77975F] focus:ring-2 focus:ring-[#77975F]/15"
                 />
                 <p className="mt-2 text-right text-xs text-gray-400">
@@ -559,14 +661,14 @@ function BuyerProductDetails() {
 
               <button
                 type="submit"
-                disabled={submitting || availableQuantity <= 0}
+                disabled={submitting || gpsLoading || availableQuantity <= 0}
                 className="w-full rounded-full bg-[#194C35] px-6 py-4 font-bold text-white transition hover:bg-[#103725] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting
-                  ? "Sending Request..."
+                  ? "Placing Order..."
                   : availableQuantity <= 0
                     ? "Currently Out of Stock"
-                    : "Send Purchase Request ↗"}
+                    : "Place Order"}
               </button>
             </form>
           </div>

@@ -2,6 +2,7 @@ import { Routes, Route } from "react-router-dom";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ChangePassword from "./pages/ChangePassword";
 import FarmerDashboard from "./pages/FarmerDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AppLayout from "./components/AppLayout";
@@ -29,6 +30,7 @@ export default function App() {
       <Route path="/" element={<Home />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/change-password" element={<ChangePassword />} />
 
       <Route element={<AppLayout />}>
         {/* Guests can still browse the marketplace and product details. */}
@@ -71,6 +73,10 @@ export default function App() {
             element={<DeliveryAgentDashboard />}
           />
           <Route path="/delivery/earnings" element={<MyEarnings />} />
+          <Route
+            path="/delivery/reports"
+            element={<RoleReports role="delivery" />}
+          />
         </Route>
         <Route
           path="/delivery/reports"

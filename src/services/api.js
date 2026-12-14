@@ -737,3 +737,48 @@ async function roleReportRequest(role, filters) {
   if (!response.ok) throw new Error(data.message || "Could not load report");
   return data;
 }
+
+// Buyer live GPS tracking
+async function buyerLocationRequest(orderId, method, body) {
+  const token = sessionStorage.getItem("token");
+
+  const response = await fetch(
+    `${API_BASE_URL}/orders/${orderId}/buyer-location`,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    },
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || "Location request failed");
+  }
+
+  return data;
+}
+
+// Start a buyer's live location sharing session
+export function startBuyerLocation(orderId) {
+  return buyerLocationRequest(orderId, "POST");
+}
+
+// Update the buyer's live GPS coordinates
+export function updateBuyerLocation(orderId, location) {
+  return buyerLocationRequest(orderId, "PATCH", location);
+}
+
+// Delivery agent retrieves the buyer's location
+export function getBuyerLocation(orderId) {
+  return buyerLocationRequest(orderId, "GET");
+}
+
+// Stop the buyer's live location sharing session
+export function stopBuyerLocation(orderId, sessionId) {
+  return buyerLocationRequest(orderId, "DELETE", { sessionId });
+}

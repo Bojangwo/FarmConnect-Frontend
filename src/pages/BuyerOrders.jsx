@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   getMyOrders,
@@ -6,9 +6,151 @@ import {
   initiatePayment,
   createReview,
 } from "../services/api";
-import DeliveryTrackingMap from "../components/DeliveryTrackingMap";
+import DeliveryTrackingMap, {
+  useOwnLocation,
+} from "../components/DeliveryTrackingMap";
 import { getBuyerDeliveryLocation } from "../services/api";
 
+import {
+  startBuyerLocation,
+  updateBuyerLocation,
+  stopBuyerLocation,
+} from "../services/api";
+
+function BuyerSharing({ orderId }) {
+  const active = useRef(null);
+  const [sharing, setSharing] = useState(false);
+  const [message, setMessage] = useState("");
+  async function stop() {
+    const run = active.current;
+    active.current = null;
+    if (!run) return;
+    if (run.watch != null) navigator.geolocation.clearWatch(run.watch);
+    if (run.sessionId) await stopBuyerLocation(orderId, run.sessionId);
+  }
+  useEffect(
+    () => () => {
+      stop().catch(() => {});
+    },
+    [orderId],
+  );
+  async function start() {
+    if (active.current) return;
+    if (!navigator.geolocation) {
+      setMessage("GPS is unavailable.");
+      return;
+    }
+    const run = { watch: null, busy: false, last: 0 };
+    active.current = run;
+    setSharing(true);
+    setMessage("Waiting for GPS permission and location...");
+    try {
+      const session = await startBuyerLocation(orderId);
+      run.sessionId = session.sessionId;
+      if (active.current !== run) {
+        await stopBuyerLocation(orderId, run.sessionId);
+        return;
+      }
+      run.watch = navigator.geolocation.watchPosition(
+        async ({ coords }) => {
+          if (
+            active.current !== run ||
+            run.busy ||
+            Date.now() - run.last < 10000
+          )
+            return;
+          run.busy = true;
+          try {
+            await updateBuyerLocation(orderId, {
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+              accuracy: coords.accuracy,
+              sessionId: run.sessionId,
+              assignmentId: session.assignmentId,
+            });
+            run.last = Date.now();
+            if (active.current === run)
+              setMessage(
+                "Location shared with your assigned agent. Keep this page open.",
+              );
+          } catch (e) {
+            if (active.current === run) {
+              setMessage(e.message);
+              setSharing(false);
+              await stop().catch(() => {});
+            }
+          } finally {
+            run.busy = false;
+          }
+        },
+        (e) => {
+          if (active.current === run) {
+            setMessage(e.message);
+            setSharing(false);
+            stop().catch(() => {});
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+      );
+    } catch (e) {
+      if (active.current === run) {
+        setMessage(e.message);
+        setSharing(false);
+        await stop().catch(() => {});
+      }
+    }
+  }
+  return (
+    <div className="mt-4 rounded-xl border p-4">
+      <p className="text-sm">
+        Optionally share your live location with your assigned delivery agent.
+        Your saved destination remains available without live sharing.
+      </p>
+      <button
+        type="button"
+        className="mt-3 rounded-full bg-[#194C35] px-5 py-2 text-white"
+        onClick={
+          sharing
+            ? async () => {
+                setSharing(false);
+                try {
+                  await stop();
+                  setMessage("Location sharing stopped.");
+                } catch {
+                  setMessage(
+                    "GPS stopped locally; server revocation could not be confirmed.",
+                  );
+                }
+              }
+            : start
+        }
+      >
+        {sharing ? "Stop Sharing" : "Share Live Location"}
+      </button>
+      <p role="status" className="mt-2 text-sm">
+        {message}
+      </p>
+    </div>
+  );
+}
+
+function BuyerMap({ order, location }) {
+  const { point, error } = useOwnLocation(true);
+  return (
+    <>
+      <DeliveryTrackingMap
+        location={location}
+        buyerLocation={point || order.deliveryLocation}
+        buyerLabel={
+          point
+            ? "Your location (on this device)"
+            : "Saved delivery destination"
+        }
+      />
+      {error && <p className="text-xs text-[#718073]">{error}</p>}
+    </>
+  );
+}
 function BuyerOrders() {
   const currentUser = JSON.parse(sessionStorage.getItem("user") || "null");
   const isFarmer = currentUser?.role === "farmer";
@@ -397,6 +539,17 @@ function BuyerOrders() {
                     </div>
                   )}
 
+                {order.status === "ready_for_delivery" &&
+                  order.paymentStatus === "paid" &&
+                  ["picked_up", "in_transit"].includes(
+                    order.deliveryStatus,
+                  ) && (
+                    <BuyerSharing
+                      key={`${order._id}-${order.deliveryAssignmentHistory?.at(-1)?._id || "assignment"}`}
+                      orderId={order._id}
+                    />
+                  )}
+
                 {order.deliveryStatus === "delivered" &&
                   order.status === "ready_for_delivery" &&
                   !order.buyerConfirmedDelivery && (
@@ -433,10 +586,22 @@ function BuyerOrders() {
                       </p>
                     )}
 
+                    <BuyerMap
+                      key={order._id}
+                      order={order}
+                      location={
+                        deliveryLocation &&
+                        currentTime -
+                          new Date(deliveryLocation.updatedAt).getTime() <=
+                          30000 &&
+                        currentTime >=
+                          new Date(deliveryLocation.updatedAt).getTime()
+                          ? deliveryLocation
+                          : null
+                      }
+                    />
                     {deliveryLocation && (
                       <>
-                        <DeliveryTrackingMap location={deliveryLocation} />
-
                         <p className="text-sm text-gray-600">
                           Last GPS update:{" "}
                           {new Date(

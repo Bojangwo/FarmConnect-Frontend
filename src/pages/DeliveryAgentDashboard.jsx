@@ -1,6 +1,10 @@
+import DeliveryTrackingMap, {
+  useOwnLocation,
+} from "../components/DeliveryTrackingMap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   getMyDeliveries,
+  getBuyerLocation,
   updateDeliveryStatus,
   updateDeliveryLocation,
 } from "../services/api";
@@ -15,6 +19,113 @@ function formatStatus(status) {
   return status
     ? status.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase())
     : "Not Available";
+}
+
+function BuyerDestination({ orderId }) {
+  const [open, setOpen] = useState(false);
+  const { point, error: gpsError } = useOwnLocation(open);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    let alive = true,
+      busy = false;
+    async function load() {
+      if (busy) return;
+      busy = true;
+      try {
+        const result = await getBuyerLocation(orderId);
+        if (alive) {
+          setData(result);
+          setError("");
+        }
+      } catch (e) {
+        if (alive) {
+          setData(null);
+          setError(e.message);
+        }
+      } finally {
+        busy = false;
+      }
+    }
+    load();
+    const timer = setInterval(load, 10000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [open, orderId]);
+  const target = data?.liveAvailable ? data.liveLocation : data?.destination;
+  const directions = (location) =>
+    `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`;
+  return (
+    <div className="mx-5 mb-4 rounded-xl border p-4">
+      <button
+        type="button"
+        className="rounded-full bg-[#194C35] px-5 py-2 text-white"
+        onClick={() => {
+          setData(null);
+          setError("");
+          setOpen(!open);
+        }}
+      >
+        {open ? "Hide Buyer Location" : "Locate Buyer"}
+      </button>
+      {open && (
+        <div className="mt-3 space-y-2 text-sm">
+          <DeliveryTrackingMap
+            location={point}
+            buyerLocation={target}
+            agentLabel="Your location"
+            buyerLabel={
+              data?.liveAvailable
+                ? "Buyer live location"
+                : "Saved delivery destination"
+            }
+          />
+          {gpsError && <p>{gpsError}</p>}
+          {error ? (
+            <p role="alert">{error}</p>
+          ) : !data ? (
+            <p>Loading location...</p>
+          ) : (
+            <>
+              {data.destination ? (
+                <a
+                  className="block underline text-[#194C35]"
+                  href={directions(data.destination)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Get Directions to Saved Destination
+                </a>
+              ) : (
+                <p>No saved GPS destination. Use the delivery address.</p>
+              )}
+              {data.liveAvailable && data.liveLocation ? (
+                <>
+                  <p>
+                    Live location reported at{" "}
+                    {new Date(data.liveLocation.updatedAt).toLocaleTimeString()}
+                  </p>
+                  <a
+                    className="block underline text-[#194C35]"
+                    href={directions(data.liveLocation)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Get Directions to Last Shared Live Location
+                  </a>
+                </>
+              ) : (
+                <p>Buyer is not currently sharing a recent live location.</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function DeliveryAgentDashboard() {
@@ -537,6 +648,12 @@ function DeliveryAgentDashboard() {
                         </p>
                       </div>
                     </div>
+
+                    {order.status === "ready_for_delivery" &&
+                      order.paymentStatus === "paid" &&
+                      ["assigned", "picked_up", "in_transit"].includes(
+                        order.deliveryStatus,
+                      ) && <BuyerDestination orderId={order._id} />}
 
                     {(next ||
                       active ||

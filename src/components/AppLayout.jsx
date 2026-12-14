@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Link,
   NavLink,
+  Navigate,
   Outlet,
   useLocation,
   useNavigate,
@@ -126,6 +127,12 @@ function NavIcon({ name, size = 20 }) {
         <circle cx="18" cy="18" r="2" />
       </>
     ),
+    lock: (
+      <>
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+      </>
+    ),
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     close: <path d="M5 5l14 14M19 5 5 19" />,
     logout: (
@@ -156,7 +163,10 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const user = readUser();
   const role = user?.role;
-  const navItems = NAV_BY_ROLE[role] || [];
+  const navItems = [
+    ...(NAV_BY_ROLE[role] || []),
+    { label: "Change Password", to: "/change-password", icon: "lock" },
+  ];
 
   useEffect(() => {
     setMobileOpen(false);
@@ -164,6 +174,8 @@ export default function AppLayout() {
 
   // Public marketplace/product details remain accessible to guests.
   if (!user) return <Outlet />;
+  if (user.mustChangePassword)
+    return <Navigate to="/change-password" replace />;
 
   function logout() {
     sessionStorage.removeItem("token");

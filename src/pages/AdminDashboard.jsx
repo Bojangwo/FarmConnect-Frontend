@@ -2,6 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getAllUsers, updateUserStatus } from "../services/api";
 
+import {
+  createDeliveryAgent,
+  resetAgentPassword,
+} from "../services/accountApi";
+
 const roleLabels = {
   farmer: "Farmer",
   buyer: "Buyer",
@@ -36,6 +41,8 @@ function AdminDashboard() {
   const [success, setSuccess] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
 
+  const [agentForm, setAgentForm] = useState(null);
+  const [savingAgent, setSavingAgent] = useState(false);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -98,6 +105,31 @@ function AdminDashboard() {
     });
   }, [users, search, roleFilter, statusFilter]);
 
+  async function saveAgent(event) {
+    event.preventDefault();
+    setSavingAgent(true);
+    setError("");
+    setSuccess("");
+    try {
+      if (agentForm.id) {
+        await resetAgentPassword(agentForm.id, agentForm.temporaryPassword);
+        setSuccess(
+          "Temporary password reset. Share it privately with the agent.",
+        );
+      } else {
+        const data = await createDeliveryAgent(agentForm);
+        setUsers((old) => [data.user, ...old]);
+        setSuccess(
+          "Delivery agent created. Share the temporary password privately.",
+        );
+      }
+      setAgentForm(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingAgent(false);
+    }
+  }
   async function handleStatusChange(userId, newStatus) {
     const currentUser = users.find((user) => user._id === userId);
 
@@ -200,6 +232,76 @@ function AdminDashboard() {
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={() =>
+            setAgentForm({
+              name: "",
+              email: "",
+              phone: "",
+              temporaryPassword: "",
+            })
+          }
+          className="mt-6 rounded-xl bg-[#194C35] px-5 py-3 text-white"
+        >
+          Create Delivery Agent
+        </button>
+        {agentForm && (
+          <form
+            onSubmit={saveAgent}
+            className="mt-5 rounded-2xl border bg-white p-5 space-y-3"
+          >
+            <h2 className="font-serif text-xl">
+              {agentForm.id
+                ? "Reset temporary password"
+                : "Create delivery agent"}
+            </h2>
+            {(agentForm.id
+              ? [["temporaryPassword", "Temporary password", "password"]]
+              : [
+                  ["name", "Full name", "text"],
+                  ["email", "Email", "email"],
+                  ["phone", "Phone", "tel"],
+                  ["temporaryPassword", "Temporary password", "password"],
+                ]
+            ).map(([key, label, type]) => (
+              <label key={key} className="block text-sm">
+                {label}
+                <input
+                  required
+                  type={type}
+                  autoComplete={
+                    type === "password" ? "new-password" : undefined
+                  }
+                  minLength={type === "password" ? 12 : undefined}
+                  value={agentForm[key]}
+                  onChange={(e) =>
+                    setAgentForm((old) => ({ ...old, [key]: e.target.value }))
+                  }
+                  className="mt-1 w-full rounded-xl border p-3"
+                />
+              </label>
+            ))}
+            <p className="text-xs text-[#718073]">
+              Use a unique temporary password of at least 12 characters. The
+              agent must change it at sign-in.
+            </p>
+            <button
+              disabled={savingAgent}
+              className="rounded-xl bg-[#194C35] px-4 py-2 text-white"
+            >
+              {savingAgent ? "Saving..." : "Save"}
+            </button>
+            <button
+              type="button"
+              disabled={savingAgent}
+              onClick={() => setAgentForm(null)}
+              className="ml-3 underline"
+            >
+              Cancel
+            </button>
+          </form>
+        )}
         {/* ALERTS */}
         {error && (
           <div
@@ -419,6 +521,24 @@ function AdminDashboard() {
                                 <option value="inactive">Inactive</option>
                                 <option value="suspended">Suspended</option>
                               </select>
+                            )}
+                            {user.role === "deliveryAgent" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAgentForm({
+                                    id: user._id,
+                                    temporaryPassword: "",
+                                  });
+                                  window.scrollTo({
+                                    top: 0,
+                                    behavior: "smooth",
+                                  });
+                                }}
+                                className="ml-2 text-xs underline"
+                              >
+                                Reset password
+                              </button>
                             )}
                           </td>
                         </tr>
