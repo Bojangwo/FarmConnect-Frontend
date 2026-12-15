@@ -143,9 +143,9 @@ export default function MyEarnings() {
                 aria-label="Payout overview"
               >
                 <Stat
-                  label="Total prepared"
+                  label="Total earned"
                   value={money(data.summary?.totalAllocated)}
-                  note="All prepared payout records"
+                  note="Eligible completed orders"
                 />
                 <Stat
                   label="Pending payouts"
@@ -164,6 +164,7 @@ export default function MyEarnings() {
                 />
               </section>
 
+              {data.summary?.unpreparedEarnings > 0 && <p className="mt-4 text-sm">{money(data.summary.unpreparedEarnings)} from older completed orders awaits payout preparation by admin.</p>}
               <section className="mt-8 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
                 <div className="rounded-2xl border border-[#E0E8DB] bg-white p-6 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -251,9 +252,7 @@ export default function MyEarnings() {
                       checks and verifies the account details.
                     </li>
                     <li>
-                      <strong className="text-[#194C35]">3.</strong> After an
-                      eligible order is completed, the admin prepares your
-                      payout.
+                      <strong className="text-[#194C35]">3.</strong> After an eligible order is completed, payout records are created automatically.
                     </li>
                     <li>
                       <strong className="text-[#194C35]">4.</strong> The admin

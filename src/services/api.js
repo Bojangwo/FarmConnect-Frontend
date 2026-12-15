@@ -782,3 +782,12 @@ export function getBuyerLocation(orderId) {
 export function stopBuyerLocation(orderId, sessionId) {
   return buyerLocationRequest(orderId, "DELETE", { sessionId });
 }
+
+export async function getDeliveryQuote(requestData) {
+  const response = await fetch(`${API_BASE_URL}/purchase-requests/delivery-quote`, {
+    method: "POST", headers: {"Content-Type":"application/json", Authorization: `Bearer ${sessionStorage.getItem("token")}`}, body: JSON.stringify(requestData),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "Unable to calculate delivery fee");
+  return data;
+}

@@ -42,6 +42,7 @@ const NAV_BY_ROLE = {
 
   deliveryAgent: [
     { label: "My Deliveries", to: "/delivery/dashboard", icon: "truck" },
+    { label: "My Earnings", to: "/delivery/earnings", icon: "wallet" },
     { label: "Reports", to: "/delivery/reports", icon: "reports" },
   ],
 };

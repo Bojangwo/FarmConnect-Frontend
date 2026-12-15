@@ -78,10 +78,6 @@ export default function App() {
             element={<RoleReports role="delivery" />}
           />
         </Route>
-        <Route
-          path="/delivery/reports"
-          element={<RoleReports role="delivery" />}
-        />
       </Route>
     </Routes>
   );

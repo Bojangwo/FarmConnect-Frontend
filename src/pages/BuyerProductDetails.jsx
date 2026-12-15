@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   getProductById,
+  getDeliveryQuote,
   createPurchaseRequest,
   getFarmerReviews,
 } from "../services/api";
@@ -44,7 +45,7 @@ function BuyerProductDetails() {
     setGps(null);
     setCoordinates({ latitude: "", longitude: "" });
     if (!navigator.geolocation) {
-      setGpsError("GPS unavailable. Enter your delivery address instead.");
+      setGpsError("GPS unavailable. Enter coordinates manually for distance pricing.");
       return;
     }
     setGpsLoading(true);
@@ -63,7 +64,7 @@ function BuyerProductDetails() {
       },
       () => {
         setGpsError(
-          "Unable to obtain GPS. Enter your delivery address or try again.",
+          "Unable to obtain GPS. Enter coordinates manually or try again.",
         );
         setGpsLoading(false);
       },
@@ -77,6 +78,27 @@ function BuyerProductDetails() {
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState("");
   const [imageFailed, setImageFailed] = useState(false);
+  const [quote, setQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState("");
+  const [now, setNow] = useState(Date.now());
+  const quoteKey = JSON.stringify([id, Number(quantityRequested), gps?.latitude, gps?.longitude, deliveryAddress.trim()]);
+  const validQuote = quote?.key === quoteKey && (!quote.expiresAt || Number(quote.expiresAt) > now) ? quote : null;
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  async function calculateQuote() {
+    if (!sessionStorage.getItem("token")) { navigate("/login"); return; }
+    setQuote(null); setQuoteError(""); setQuoteLoading(true);
+    try {
+      const result = await getDeliveryQuote({product: product._id, quantityRequested: Number(quantityRequested), ...(gps ? {deliveryLocation: gps} : {})});
+      if (![result.subtotal, result.deliveryFee, result.totalAmount].every(Number.isFinite)) throw new Error("Invalid quote response");
+      setNow(Date.now()); setQuote({...result, key: quoteKey});
+    } catch (err) { setQuoteError(err.message); }
+    finally { setQuoteLoading(false); }
+  }
+
 
   useEffect(() => {
     let active = true;
@@ -239,6 +261,9 @@ function BuyerProductDetails() {
       return;
     }
 
+    if (!validQuote || (validQuote.expiresAt && Number(validQuote.expiresAt) <= Date.now())) {
+      setError("Calculate a fresh delivery quote before placing your order."); return;
+    }
     try {
       setSubmitting(true);
 
@@ -248,6 +273,7 @@ function BuyerProductDetails() {
         deliveryAddress: deliveryAddress.trim(),
         ...(gps ? { deliveryLocation: gps } : {}),
         message: message.trim(),
+        quoteToken: validQuote.quoteToken,
       });
 
       setSuccess("Order placed! Complete payment within 24 hours.");
@@ -257,6 +283,7 @@ function BuyerProductDetails() {
       setDeliveryAddress("");
       setMessage("");
     } catch (err) {
+      setQuote(null);
       setError(err.message || "Unable to send purchase request.");
     } finally {
       setSubmitting(false);
@@ -600,7 +627,7 @@ function BuyerProductDetails() {
                     }}
                     className="text-xs underline text-[#194C35]"
                   >
-                    Use address instead
+                    Clear coordinates (fixed pricing only)
                   </button>
                 </div>
                 <textarea
@@ -653,15 +680,20 @@ function BuyerProductDetails() {
                   </span>
                 </div>
 
-                <p className="mt-2 text-xs leading-6 text-[#829083]">
-                  Based on your requested quantity. Final charges, including any
-                  delivery fee, are determined during order processing.
-                </p>
+                <button type="button" onClick={calculateQuote} disabled={quoteLoading || submitting || gpsLoading || Number(quantityRequested) < 0.01 || Number(quantityRequested) > availableQuantity || !Number.isFinite(Number(quantityRequested))} className="mt-4 w-full rounded-full border border-[#194C35] px-4 py-3 font-semibold text-[#194C35] disabled:opacity-50">{quoteLoading ? "Calculating..." : "Calculate delivery fee"}</button>
+                {quoteError && <p role="alert" className="mt-3 text-sm text-red-700">{quoteError}</p>}
+                {validQuote ? <div className="mt-4 space-y-2 text-sm" aria-live="polite">
+                  <div className="flex justify-between"><span>Product subtotal</span><strong>D{formatPrice(validQuote.subtotal)}</strong></div>
+                  {validQuote.deliveryPricing?.mode === "distance" && <div className="flex justify-between"><span>Road distance</span><strong>{(validQuote.deliveryPricing.distanceMeters / 1000).toFixed(2)} km</strong></div>}
+                  <div className="flex justify-between"><span>Delivery fee</span><strong>D{formatPrice(validQuote.deliveryFee)}</strong></div>
+                  <div className="flex justify-between border-t pt-3 text-lg"><strong>Total amount</strong><strong>D{formatPrice(validQuote.totalAmount)}</strong></div>
+                  {validQuote.expiresAt && <p className="text-xs">Quote valid for {Math.max(0, Math.ceil((Number(validQuote.expiresAt)-now)/1000))} seconds.</p>}
+                </div> : <p className="mt-2 text-xs text-[#718073]">Calculate your delivery fee before ordering. Distance pricing requires valid coordinates. Recalculate after changing quantity or destination.</p>}
               </div>
 
               <button
                 type="submit"
-                disabled={submitting || gpsLoading || availableQuantity <= 0}
+                disabled={submitting || gpsLoading || quoteLoading || !validQuote || availableQuantity <= 0}
                 className="w-full rounded-full bg-[#194C35] px-6 py-4 font-bold text-white transition hover:bg-[#103725] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting

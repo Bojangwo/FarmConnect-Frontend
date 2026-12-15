@@ -20,6 +20,12 @@ export default function AdminFinances() {
   const [settings, setSettings] = useState({
     commissionRate: 1,
     deliveryFee: 0,
+    deliveryPricingMode: "fixed",
+    deliveryBaseFee: 50,
+    deliveryIncludedKm: 3,
+    deliveryPerKm: 10,
+    deliveryMaxKm: 100,
+
   });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -46,6 +52,12 @@ export default function AdminFinances() {
       setSettings({
         commissionRate: configuration.settings.commissionRate,
         deliveryFee: configuration.settings.deliveryFee,
+        deliveryPricingMode: configuration.settings.deliveryPricingMode ?? "fixed",
+        deliveryBaseFee: configuration.settings.deliveryBaseFee ?? 50,
+        deliveryIncludedKm: configuration.settings.deliveryIncludedKm ?? 3,
+        deliveryPerKm: configuration.settings.deliveryPerKm ?? 10,
+        deliveryMaxKm: configuration.settings.deliveryMaxKm ?? 100,
+
       });
   }, []);
 
@@ -59,6 +71,12 @@ export default function AdminFinances() {
           setSettings({
             commissionRate: configuration.settings.commissionRate,
             deliveryFee: configuration.settings.deliveryFee,
+        deliveryPricingMode: configuration.settings.deliveryPricingMode ?? "fixed",
+        deliveryBaseFee: configuration.settings.deliveryBaseFee ?? 50,
+        deliveryIncludedKm: configuration.settings.deliveryIncludedKm ?? 3,
+        deliveryPerKm: configuration.settings.deliveryPerKm ?? 10,
+        deliveryMaxKm: configuration.settings.deliveryMaxKm ?? 100,
+
           });
       })
       .catch((e) => {
@@ -150,7 +168,7 @@ export default function AdminFinances() {
             </p>
           </div>
           <Link
-            to="/admin"
+            to="/admin/dashboard"
             className="rounded-full border border-[#CBD8C4] bg-white px-5 py-3 text-sm font-semibold text-[#194C35]"
           >
             Back to dashboard
@@ -218,6 +236,12 @@ export default function AdminFinances() {
                       updateAdminPaymentSettings({
                         commissionRate: Number(settings.commissionRate),
                         deliveryFee: Number(settings.deliveryFee),
+                        deliveryPricingMode: settings.deliveryPricingMode,
+                        deliveryBaseFee: Number(settings.deliveryBaseFee),
+                        deliveryIncludedKm: Number(settings.deliveryIncludedKm),
+                        deliveryPerKm: Number(settings.deliveryPerKm),
+                        deliveryMaxKm: Number(settings.deliveryMaxKm),
+
                       }),
                     "Settings updated for future orders.",
                   );
@@ -249,7 +273,7 @@ export default function AdminFinances() {
                     />
                   </label>
                   <label className="text-sm text-[#536E59]">
-                    Delivery fee (GMD)
+                    Fixed delivery fee (GMD)
                     <input
                       className={`mt-1 ${field}`}
                       type="number"
@@ -266,6 +290,14 @@ export default function AdminFinances() {
                     />
                   </label>
                 </div>
+                <label className="mt-4 block text-sm text-[#536E59]">Pricing mode
+                  <select className={`mt-1 ${field}`} value={settings.deliveryPricingMode} onChange={e => setSettings(s => ({...s, deliveryPricingMode: e.target.value}))}>
+                    <option value="fixed">Fixed fee</option><option value="distance">Distance-based pricing</option>
+                  </select>
+                </label>
+                {settings.deliveryPricingMode === "distance" && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {[["deliveryBaseFee", "Base fee (GMD)"], ["deliveryIncludedKm", "Included distance (km)"], ["deliveryPerKm", "Additional fee per km (GMD)"], ["deliveryMaxKm", "Maximum distance (km)"]].map(([key,label]) => <label key={key} className="text-sm text-[#536E59]">{label}<input className={`mt-1 ${field}`} type="number" required min={key === "deliveryMaxKm" ? 1 : 0} step="0.01" value={settings[key]} onChange={e => setSettings(s => ({...s,[key]:e.target.value}))}/></label>)}
+                </div>}
                 <button
                   disabled={busy}
                   className="mt-4 rounded-full bg-[#194C35] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
@@ -283,26 +315,23 @@ export default function AdminFinances() {
                     )
                   )
                     execute(
-                      () => prepareAdminPayouts(orderId.trim()),
+                      async () => { await prepareAdminPayouts(orderId.trim()); setOrderId(""); },
                       "Payout records prepared (no transfer initiated).",
                     );
                 }}
               >
                 <h2 className="font-serif text-2xl text-[#183B2B]">
-                  Prepare payouts
+                  Recover older payouts
                 </h2>
                 <p className="mt-1 text-xs text-[#718073]">
                   Only paid, delivered and buyer-confirmed orders are eligible.
                 </p>
                 <label className="mt-4 block text-sm text-[#536E59]">
-                  Order ID
-                  <input
-                    className={`mt-1 ${field}`}
-                    value={orderId}
-                    onChange={(e) => setOrderId(e.target.value)}
-                    placeholder="MongoDB order ID"
-                    required
-                  />
+                  Completed order
+                  <select className={`mt-1 ${field}`} value={orderId} onChange={e => setOrderId(e.target.value)} required>
+                    <option value="">Select eligible older order</option>
+                    {(data?.recoverableOrders || []).map(o => <option key={o._id} value={o._id}>{o.orderNumber}</option>)}
+                  </select>
                 </label>
                 <button
                   disabled={busy || !orderId.trim()}
